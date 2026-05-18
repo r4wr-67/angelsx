@@ -1,0 +1,139 @@
+const { Client, GatewayIntentBits, EmbedBuilder } = require('discord.js');
+const fs = require('fs');
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+    GatewayIntentBits.GuildMembers
+  ]
+});
+
+let warnings = {};
+if (fs.existsSync('warnings.json')) {
+  warnings = JSON.parse(fs.readFileSync('warnings.json'));
+}
+
+function saveWarnings() {
+  fs.writeFileSync('warnings.json', JSON.stringify(warnings));
+}
+
+client.on('messageCreate', async (message) => {
+  if (message.author.bot) return;
+
+  if (message.content.includes('السلام عليكم')) {
+    message.reply('وعليكم السلام ورحمة الله وبركاته ! 🪽\nنورتينا');
+  }
+
+  if (!message.content.startsWith('!')) return;
+
+  const args = message.content.slice(1).trim().split(/ +/);
+  const command = args.shift().toLowerCase();
+
+  if (command === 'warn') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const member = message.mentions.members.first();
+    if (!member) return message.reply('تاق شخص');
+    const reason = args.slice(1).join(' ') || 'بدون سبب';
+    if (!warnings[member.id]) warnings[member.id] = [];
+    warnings[member.id].push({ reason, by: message.author.username });
+    saveWarnings();
+    const embed = new EmbedBuilder()
+      .setTitle('انذار')
+      .addFields(
+        { name: 'العضو', value: member.toString() },
+        { name: 'السبب', value: reason },
+        { name: 'عدد الانذارات', value: ${warnings[member.id].length} }
+      )
+      .setColor(0xFF0000);
+    message.channel.send({ embeds: [embed] });
+  }
+
+  if (command === 'warnings') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const member = message.mentions.members.first();
+    if (!member) return message.reply('تاق شخص');
+    if (!warnings[member.id] || warnings[member.id].length === 0) {
+      return message.reply('ما عنده انذارات');
+    }
+    const embed = new EmbedBuilder()
+      .setTitle('انذارات ' + member.displayName)
+      .setColor(0xFFA500);
+    warnings[member.id].forEach((w, i) => {
+      embed.addFields({ name: 'انذار ' + (i + 1), value: 'السبب: ' + w.reason + '\nبواسطة: ' + w.by });
+    });
+    message.channel.send({ embeds: [embed] });
+  }
+
+  if (command === 'removewarn') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const member = message.mentions.members.first();
+    if (!member) return message.reply('تاق شخص');
+    const num = parseInt(args[1]) - 1;
+    if (!warnings[member.id] || !warnings[member.id][num]) {
+      return message.reply('رقم الانذار غلط');
+    }
+    warnings[member.id].splice(num, 1);
+    saveWarnings();
+    message.reply('تم حذف الانذار من ' + member);
+  }
+
+  if (command === 'ban') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const member = message.mentions.members.first();
+    if (!member) return message.reply('تاق شخص');
+    const reason = args.slice(1).join(' ') || 'بدون سبب';
+    await member.ban({ reason });
+    message.reply('تم باند ' + member);
+  }
+
+  if (command === 'kick') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const member = message.mentions.members.first();
+    if (!member) return message.reply('تاق شخص');
+    const reason = args.slice(1).join(' ') || 'بدون سبب';
+    await member.kick(reason);
+    message.reply('تم طرد ' + member);
+  }
+
+  if (command === 'timeout') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const member = message.mentions.members.first();
+    if (!member) return message.reply('تاق شخص');
+    const minutes = parseInt(args[1]) || 10;
+    await member.timeout(minutes * 60 * 1000);
+    message.reply('تم تايم اوت ' + member + ' لمدة ' + minutes + ' دقيقة');
+  }
+
+  if (command === 'bc') {
+    if (!message.member.roles.cache.some(r => r.name === 'whitelist')) {
+      return message.reply('ما عندك صلاحية');
+    }
+    const bcMessage = args.join(' ');
+    if (!bcMessage) return message.reply('اكتبي الرسالة بعد الامر');
+    const members = message.guild.members.cache.filter(m => !m.user.bot);
+    let success = 0;
+    let failed = 0;
+    for (const m of members.values()) {
+      try {
+        await m.send(bcMessage);
+        success++;
+      } catch {
+        failed++;
+      }
+    }
+    message.reply('تم الارسال\nوصل: ' + success + '\nما وصل: ' + failed);
+  }
